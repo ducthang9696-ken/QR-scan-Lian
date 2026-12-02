@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quét thùng</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6}
+  header{background:#0f766e;color:#fff;padding:14px;font-weight:600;text-align:center}
+  #reader{width:100%;max-width:480px;margin:12px auto}
+  .card{background:#fff;margin:12px;padding:16px;border-radius:14px;box-shadow:0 2px 8px #0001;display:none}
+  .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
+  .row b{color:#0f766e}
+  input{width:100%;font-size:28px;padding:10px;margin:10px 0;box-sizing:border-box;border:2px solid #0f766e;border-radius:10px;text-align:center}
+  button{width:48%;padding:14px;font-size:18px;border:0;border-radius:10px;color:#fff}
+  #ok{background:#0f766e}#no{background:#9ca3af}
+  #msg{text-align:center;padding:8px;color:#0f766e;font-weight:600}
+</style>
+</head>
+<body>
+<header>📦 Quét thùng hàng</header>
+<div id="reader"></div>
+<div id="msg"></div>
+<div class="card" id="card">
+  <div id="info"></div>
+  <label>Số thùng giống nhau:</label>
+  <input id="thung" type="number" inputmode="numeric" value="1" min="1">
+  <div id="tong" style="text-align:center;margin-bottom:10px"></div>
+  <button id="ok">Lưu</button> <button id="no">Quét lại</button>
+</div>
+
+<script>
+const URL_SHEET = "https://script.google.com/macros/s/AKfycbzk45e4u1SQw9r1K455vbLn8ThmyEFfEE1JrhEe_kvX9tjJL2nbfZhpWbjeKGPylsP5/exec";
+let cur = null;
+const scanner = new Html5Qrcode("reader");
+
+function parse(t){
+  const p = t.trim().split("-");
+  if (p.length !== 7) return null;
+  const n = p[3];
+  return { raw:t.trim(), dau:p[0]+"-"+p[1], tp:p[2],
+    ngay:n.slice(6,8)+"/"+n.slice(4,6)+"/"+n.slice(0,4),
+    sl:p[4], cd:p[5], stt:p[6] };
+}
+function start(){
+  document.getElementById("card").style.display="none";
+  cur = null;
+  scanner.start({facingMode:"environment"},
+    {fps:10, qrbox:{width:300,height:150}},
+    onScan, ()=>{}).catch(e=>msg("Không mở được camera: "+e));
+}
+function onScan(text){
+  const d = parse(text);
+  if (!d){ msg("Mã không đúng định dạng"); return; }
+  cur = d;
+  scanner.stop().then(()=>{
+    const rows = [["Mã đầu",d.dau],["Mã thành phẩm",d.tp],["Ngày nhập",d.ngay],
+      ["SL/thùng",d.sl],["Mã công đơn",d.cd],["STT",d.stt]];
+    document.getElementById("info").innerHTML =
+      rows.map(r=>`<div class="row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join("");
+    document.getElementById("thung").value = 1;
+    tong();
+    document.getElementById("card").style.display="block";
+    if (navigator.vibrate) navigator.vibrate(100);
+  });
+}
+function tong(){
+  const t = Number(document.getElementById("thung").value)||0;
+  document.getElementById("tong").innerHTML = "Tổng SL: <b>"+(t*Number(cur.sl))+"</b>";
+}
+function msg(s){ document.getElementById("msg").textContent = s; }
+document.getElementById("thung").oninput = tong;
+document.getElementById("no").onclick = start;
+document.getElementById("ok").onclick = async ()=>{
+  cur.thung = document.getElementById("thung").value;
+  msg("Đang lưu...");
+  try{
+    await fetch(URL_SHEET,{method:"POST",mode:"no-cors",
+      headers:{"Content-Type":"text/plain"},body:JSON.stringify(cur)});
+    msg("✓ Đã lưu "+cur.stt);
+  }catch(e){ msg("Lỗi gửi, thử lại"); return; }
+  start();
+};
+start();
+</script>
+</body>
+</html>
